@@ -55,6 +55,14 @@ class StreamDetail:
 class Stream():
     def __init__(self, labjack):
         self.labjack = labjack
+        self.reset()
+
+    def reset(self):
+        '''Stop streaming, clear channels, and restore initialization defaults.
+
+        As at initialization, a None stream_buffer_size leaves the device's
+        buffer size unchanged. This does not set DAC output voltages.
+        '''
         self.stop()
 
         self.scan_rate:int          = 0
@@ -66,6 +74,10 @@ class Stream():
         self.stream_trigger_index = 0 #todo: implement   ljm.eWriteName(handle, "STREAM_TRIGGER_INDEX", 0)
 
         self.detailed_scan_list:list[StreamDetail] = []
+
+        # todo:
+        #ljm.eWriteName(handle, "STREAM_OUT1_TARGET", 0)
+        #ljm.eWriteName(handle, "STREAM_OUT1_BUFFER_SIZE", 0)
 
         self.configure(
             scan_rate=self.scan_rate,
@@ -152,7 +164,7 @@ class Stream():
 
         NOTE: when input and output channels are in the scan list, the ljm driver reserves enough memory
         for all channels.  However, only input channels are collected, leaving a bunch of zeros at the end
-        of the buffer.  These are removed.
+        of the buffer.  These are removed here so that read only returns data that is collected.
         '''
         aData, deviceScanBacklog, ljmScanBacklog = ljm.eStreamRead(self.labjack.handle)
         if verbose:
@@ -161,11 +173,11 @@ class Stream():
         # remove empty buffer values caused by output channels
         output_channels = self.get_scan_list_outputs()
         if len(output_channels) > 0:
-            # check that the length of data appears to be total channels * scans_per_read
+            # check that the length of data appears to be total_channels * scans_per_read
             buffer_over_provisioned = len(aData) == self.scans_per_read*len(self.detailed_scan_list)
             # check that the end of the buffer is zeros:
             tail = self.scans_per_read*len(output_channels)
-            empty_tail = all(aData[-tail:] == 0)
+            empty_tail = all(value == 0 for value in aData[-tail:])
             if buffer_over_provisioned and empty_tail:
                 aData = aData[:-self.scans_per_read*len(output_channels)]
         shaped_data = self._reshape_data(aData)
@@ -507,12 +519,16 @@ class Stream():
         raise ValueError("ERROR - device type must be T7")
 
 
-    def _reshape_data(self, aData:list):
+    def _reshape_data(self, aData:list, num_channels:int|None = None):
         ''' splits scan data into list of lists'''
         channel_data = []
-        channels = self.get_scan_list_inputs()
-        for i in range(len(channels)):
-            ch = aData[i:][::len(channels)]
+        if num_channels is None:
+            channels = self.get_scan_list_inputs()
+            num_channels = len(channels)
+        if num_channels <= 0:
+            raise ValueError("Cannot reshape data, number of channels is not a positive whole number")
+        for i in range(num_channels):
+            ch = aData[i:][::num_channels]
             channel_data.append(ch)
         return channel_data
 
