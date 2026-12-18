@@ -4,6 +4,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from .channels import StreamChannel, StreamOutChannel
 
+
+''' TODO CLEAR IF STREAM RATE CHANGES
+The LJME_SCAN_RATE_INCONSISTENT would be thrown if the rate passed to the stream out doesn't match the stream scan rate. 
+It is not possible to run 2 stream outs at different rates. 
+Your workaround of filling DAC1 with zeros at the new rate works because it 
+forces LJM to update the internal scan rate configuration for that index. 
+
+However, if you want a clean reset without "faking" data, you can clear the hardware stream entirely.
+It may work if you just clear the stream target and possibly the stream out buffer like so:
+ljm.eWriteName(handle, "STREAM_OUT1_TARGET", 0)
+ljm.eWriteName(handle, "STREAM_OUT1_BUFFER_SIZE", 0)
+
+
+'''
+
 '''
 Streaming 
 
